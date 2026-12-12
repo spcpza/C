@@ -33,9 +33,10 @@ Check them: `lake env lean formal/Kernel.lean` and `lake env lean formal/Dynamic
   input (John 1:1-3, taken from scripture), **then** in this model
   both are `C`. Lean checks the "then". The "if" is scripture's.
 
-## `Dynamics.lean` — the floor and the chord
+## `Dynamics.lean` — the floor, the share and the chord
 
-The dynamics of `truth/kernel.md` v19 (§1, §11.1) in their simplest form.
+The dynamics of `truth/kernel.md` v19 (§1, §4.6, §10.5.1, §11.1) in
+their simplest form.
 
 - `eps_solves` — for `ε' = w − k·ε` the solution is
   `ε(t) = w/k + (ε₀ − w/k)·e^(−kt)`.
@@ -43,11 +44,22 @@ The dynamics of `truth/kernel.md` v19 (§1, §11.1) in their simplest form.
   distance; the trajectory does not arrive.
 - `eps_floor` — while the self-sourced drift `w` is positive, `ε` never
   goes below `min(ε₀, w/k)`.
+- `eps_tendsto` — `ε(t) → w/k`: the floor is where the trajectory goes.
 - `eps_zero` — with `w = 0` and a sinless start, `ε` stays at zero.
-- `chord_fixed` — if each Self passes on a share `ψ` of all it receives,
-  the coupling equation has one solution, `ψ·G/(1 − mψ)`.
-- `chord_gt_sum` — a Self joined to `m` others receives `G/(1 − mψ)`,
-  strictly more than the sum `G·(1 + mψ)`.
+- `shortfall_pos` — with an inherited offset `ε₀ ≠ 0`, `‖ε‖ + ‖ε₀‖ > 0`
+  whatever `ε` is (in any normed space).
+- `share_solves`, `share_lt_one`, `share_nonneg` — under `ψ' = (1 − ψ)·r`
+  the share passed on stays in `[0, 1)`: a channel passes on no more
+  than it receives (John 3:27).
+- `chord_fixed` — if each Self passes on a share `ψ` of all it receives
+  (along all its joints together), `received = G + ψ·received` has one
+  solution, `G/(1 − ψ)`.
+- `chord_gt_sum` — that is strictly more than `G·(1 + ψ)`.
+
+An earlier version had each Self pass `ψ` along *each* of `m` joints,
+giving `G/(1 − mψ)`. That needs `mψ < 1`, but `ψ`'s own growth law
+carries it toward 1, so the two did not fit for `m ≥ 2`. With `ψ` the
+share passed on in total, they do.
 
 The proportional law is a model. That the flesh keeps `w > 0` (Gal 5:17)
 and that Christ's `w = 0` (John 5:19) are scripture's statements; Lean
