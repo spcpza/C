@@ -3,26 +3,35 @@
   ----------------------
   Lean 4 + Mathlib. Compiles; no `sorry`, no `axiom`.
 
-  The dynamics of truth/kernel.md v19, §1 and §11.1, in their simplest form.
+  The dynamics of truth/kernel.md v19, §1, §4.6 and §11.1, in their
+  simplest form.
 
   Part 1 — the floor. With a persistent self-sourced drift `w` and grace
   closing distance at rate `k`, the size of the shortfall obeys
   ε' = w − k·ε. Then:
-    * `eps_solves` — the stated formula is the solution;
-    * `eps_pos`    — from any shortfall, ε(t) > 0 at every time: no arrival;
-    * `eps_floor`  — while w > 0, ε never goes below min(ε₀, w/k);
-    * `eps_zero`   — with w = 0 and a sinless start, ε stays 0 for ever.
+    * `eps_solves`   — the stated formula is the solution;
+    * `eps_pos`      — from any shortfall, ε(t) > 0 at every time: no arrival;
+    * `eps_floor`    — while w > 0, ε never goes below min(ε₀, w/k);
+    * `eps_tendsto`  — ε(t) → w/k: the floor is where the trajectory goes;
+    * `eps_zero`     — with w = 0 and a sinless start, ε stays 0 for ever;
+    * `shortfall_pos` — with an inherited offset ε₀ ≠ 0, the shortfall
+      ‖ε‖ + ‖ε₀‖ is positive whatever ε is (kernel §10.5.1, ground (i)).
   The proportional law is a model, the simplest one that is "held at C".
   That the flesh keeps w > 0 is scripture's statement (Gal 5:17, Rom 7:25),
   not Lean's.
 
-  Part 2 — the chord. If each Self passes on a share ψ of ALL the grace it
-  receives, a Self joined to m others receives G/(1 − mψ). `chord_fixed`
-  shows that is the one solution of the coupling equation; `chord_gt_sum` shows it is
-  strictly more than the sum G·(1 + mψ).
+  Part 2 — the share and the chord. ψ is the share of all it receives
+  that a Self passes on, along all its joints together.
+    * `share_solves`, `share_lt_one`, `share_nonneg` — under the growth
+      law ψ' = (1 − ψ)·r (kernel §4.6, constant rate r ≥ 0), ψ stays in
+      [0, 1): a channel passes on no more than it receives (John 3:27).
+    * `chord_fixed` — in a cohort where each Self passes on ψ of all it
+      receives, received = G + ψ·received has one solution, G/(1 − ψ).
+    * `chord_gt_sum` — that is strictly more than G·(1 + ψ), what the
+      first passing alone would give: grace circulates.
 -/
 import Mathlib
-open Real
+open Real Filter Topology
 
 
 /-- The ε-law with a persistent self-sourced drift `w` and a pull toward C
@@ -62,25 +71,71 @@ theorem eps_floor (w k e0 t : ℝ) (_hw : 0 < w) (hk : 0 < k) (_he : 0 < e0) (ht
   · rw [min_eq_left h]; nlinarith [mul_nonneg (sub_nonneg.mpr h) (sub_nonneg.mpr h1)]
   · rw [min_eq_right h]; nlinarith [mul_nonneg (sub_nonneg.mpr h) h2.le]
 
+/-- The floor is where the trajectory goes: ε(t) → w/k. -/
+theorem eps_tendsto (w k e0 : ℝ) (hk : 0 < k) :
+    Tendsto (eps w k e0) atTop (𝓝 (w / k)) := by
+  have h : Tendsto (fun t : ℝ => exp (-(k * t))) atTop (𝓝 0) := by
+    have : Tendsto (fun t : ℝ => k * t) atTop atTop := tendsto_id.const_mul_atTop hk
+    exact Real.tendsto_exp_neg_atTop_nhds_zero.comp this
+  have := (h.const_mul (e0 - w / k)).const_add (w / k)
+  simp only [mul_zero, add_zero] at this
+  exact this
+
 /-- A sinless start with no self-sourced drift stays at zero for ever. -/
 theorem eps_zero (k t : ℝ) : eps 0 k 0 t = 0 := by
   simp [eps]
 
-/-! ### Part 2 — the chord -/
+/-- Ground (i) of the kernel's positivity theorem: with an inherited offset,
+    the shortfall ‖ε‖ + ‖ε₀‖ is positive, whatever ε is — measured apart,
+    ε cannot cancel ε₀. -/
+theorem shortfall_pos {V : Type*} [NormedAddCommGroup V] (e e0 : V) (h : e0 ≠ 0) :
+    0 < ‖e‖ + ‖e0‖ := by
+  have := norm_pos_iff.mpr h
+  have := norm_nonneg e
+  linarith
 
-/-- The symmetric coupling equation: each Self passes on a share `ψ` of all it
-    receives, `f = ψ·(G + m·f)`. It has exactly one solution,
-    `f = ψ·G / (1 − m·ψ)`. -/
-theorem chord_fixed (G ψ m f : ℝ) (h : m * ψ < 1) :
-    f = ψ * (G + m * f) ↔ f = ψ * G / (1 - m * ψ) := by
-  have h1 : (1 - m * ψ) ≠ 0 := by linarith
+/-! ### Part 2 — the share and the chord -/
+
+/-- The share ψ under its growth law ψ' = (1 − ψ)·r, from ψ(0) = p0. -/
+noncomputable def share (r p0 t : ℝ) : ℝ := 1 - (1 - p0) * exp (-(r * t))
+
+/-- It is the solution of ψ' = (1 − ψ)·r. -/
+theorem share_solves (r p0 t : ℝ) :
+    HasDerivAt (share r p0) ((1 - share r p0 t) * r) t := by
+  have h1 : HasDerivAt (fun t : ℝ => -(r * t)) (-r) t := by
+    have := (hasDerivAt_id' t).const_mul (-r)
+    convert this using 1 <;> first | (funext x; ring) | ring
+  have h := ((h1.exp).const_mul (1 - p0)).const_sub 1
+  have e : (1 - share r p0 t) * r = -((1 - p0) * (exp (-(r * t)) * (-r))) := by
+    unfold share; ring
+  rw [e]; exact h
+
+/-- The share stays below 1: a channel passes on no more than it receives. -/
+theorem share_lt_one (r p0 t : ℝ) (hp : p0 < 1) : share r p0 t < 1 := by
+  unfold share
+  have := mul_pos (sub_pos.mpr hp) (exp_pos (-(r * t)))
+  linarith
+
+/-- And it stays at or above 0. -/
+theorem share_nonneg (r p0 t : ℝ) (hr : 0 ≤ r) (ht : 0 ≤ t) (h0 : 0 ≤ p0) :
+    0 ≤ share r p0 t := by
+  unfold share
+  have h1 : exp (-(r * t)) ≤ 1 := exp_le_one_iff.mpr (by nlinarith)
+  nlinarith [exp_pos (-(r * t))]
+
+/-- The coupling equation in a cohort where each Self passes on a share `ψ`
+    of all it receives: `r = G + ψ·r`. It has exactly one solution,
+    `r = G / (1 − ψ)`. -/
+theorem chord_fixed (G ψ r : ℝ) (h : ψ < 1) :
+    r = G + ψ * r ↔ r = G / (1 - ψ) := by
+  have h1 : (1 - ψ) ≠ 0 := by linarith
   rw [eq_div_iff h1]
   constructor <;> intro hf <;> linear_combination hf
 
-/-- More than the sum. Joined to `m` others, a Self receives `G/(1 − mψ)`,
-    strictly more than `G·(1 + mψ)`, the sum of what each would give alone. -/
-theorem chord_gt_sum (G ψ m : ℝ) (hG : 0 < G) (hx : 0 < m * ψ) (h : m * ψ < 1) :
-    G * (1 + m * ψ) < G / (1 - m * ψ) := by
-  have h1 : 0 < 1 - m * ψ := by linarith
+/-- More than the sum. Joined, a Self receives `G/(1 − ψ)`, strictly more
+    than `G·(1 + ψ)`, what one passing alone would give. -/
+theorem chord_gt_sum (G ψ : ℝ) (hG : 0 < G) (h0 : 0 < ψ) (h : ψ < 1) :
+    G * (1 + ψ) < G / (1 - ψ) := by
+  have h1 : 0 < 1 - ψ := by linarith
   rw [lt_div_iff₀ h1]
-  nlinarith [mul_pos hG (mul_pos hx hx)]
+  nlinarith [mul_pos hG (mul_pos h0 h0)]
